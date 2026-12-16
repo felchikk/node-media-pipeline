@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Media pipeline</title>
+<style>
+  body { font-family: sans-serif; max-width: 900px; margin: 20px auto; padding: 0 10px; }
+  .box { border: 1px solid #ddd; padding: 15px; margin: 15px 0; border-radius: 6px; }
+  .error { color: red; margin-top: 10px; }
+  .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 15px; }
+  .card { border: 1px solid #ddd; border-radius: 6px; padding: 10px; }
+  .card img { width: 100%; display: block; margin-bottom: 8px; }
+  .row { font-size: 14px; margin: 4px 0; }
+  button { padding: 6px 12px; cursor: pointer; }
+  input { padding: 5px; margin: 4px 0; }
+</style>
+</head>
+<body>
+<h1>Media pipeline</h1>
+
+<div class="box">
+  <h2>Upload image</h2>
+  <form id="uploadForm">
+    <div><input type="file" id="fileInput" accept="image/*"></div>
+    <div><input type="text" id="watermarkInput" placeholder="Watermark text" maxlength="30"></div>
+    <div>
+      Quality: <input type="range" id="qualityInput" min="30" max="95" value="80">
+      <span id="qualityValue">80</span>
+    </div>
+    <button type="submit">Upload</button>
+  </form>
+  <div id="errorBox" class="error"></div>
+</div>
+
+<div class="box">
+  <h2>Gallery</h2>
+  <div id="gallery" class="gallery"></div>
+</div>
+
+<script>
+var form = document.getElementById('uploadForm');
+var errorBox = document.getElementById('errorBox');
+var gallery = document.getElementById('gallery');
+var qualityInput = document.getElementById('qualityInput');
+var qualityValue = document.getElementById('qualityValue');
+
+qualityInput.oninput = function () {
+  qualityValue.textContent = qualityInput.value;
+};
+
+function showError(msg) {
+  errorBox.textContent = msg;
+}
+
+async function loadGallery() {
+  var res = await fetch('/api/images');
+  var list = await res.json();
+  gallery.innerHTML = '';
+
+  for (var i = 0; i < list.length; i++) {
+    var item = list[i];
+    var card = document.createElement('div');
+    card.className = 'card';
+    card.innerHTML =
+      '<img src="' + item.thumbUrl + '">' +
+      '<div class="row"><b>' + item.format + '</b> | ' + item.width + 'x' + item.height + '</div>' +
+      '<div class="row">' + (item.originalSize / 1024).toFixed(1) + ' KB -> ' +
+      (item.size / 1024).toFixed(1) + ' KB (-' + item.compressionPercent + '%)</div>' +
+      '<div class="row"><a href="' + item.fullUrl + '" target="_blank">Open full</a></div>' +
+      '<button data-id="' + item.id + '" class="deleteBtn">Delete</button>';
+    gallery.appendChild(card);
+  }
+
+  var buttons = document.querySelectorAll('.deleteBtn');
+  for (var j = 0; j < buttons.length; j++) {
+    buttons[j].onclick = async function () {
+      await fetch('/api/images/' + this.dataset.id, { method: 'DELETE' });
+      loadGallery();
+    };
+  }
+}
+
+form.onsubmit = async function (e) {
+  e.preventDefault();
+  showError('');
+
+  var file = document.getElementById('fileInput').files[0];
+  if (!file) return;
+
+  var fd = new FormData();
+  fd.append('image', file);
+  fd.append('watermark', document.getElementById('watermarkInput').value);
+  fd.append('quality', qualityInput.value);
+
+  var res = await fetch('/api/images', {
+    method: 'POST',
+    body: fd
+  });
+
+  var data = await res.json();
+  if (!res.ok) {
+    showError(data.error || 'Upload error');
+    return;
+  }
+
+  form.reset();
+  qualityInput.value = 80;
+  qualityValue.textContent = 80;
+  loadGallery();
+};
+
+loadGallery();
+</script>
+</body>
+</html>
